@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useApi } from '../../hooks/useApi';
 import { PageShell, ErrorCard } from '../../components/ui/PageShell';
 import { RefreshCw, Plus, Shield } from 'lucide-react';
@@ -144,8 +144,9 @@ function ConfigTab() {
   );
 }
 
-export default function AdminPage() {
-  const [tab, setTab] = useState('roles');
+export default function AdminPage({ defaultTab = 'roles' }) {
+  const [tab, setTab] = useState(defaultTab);
+  useEffect(() => { setTab(defaultTab); }, [defaultTab]);
   return (
     <PageShell title="Administration" tabs={TABS} activeTab={tab} onTab={setTab}>
       {tab === 'roles'   && <RolesTab />}

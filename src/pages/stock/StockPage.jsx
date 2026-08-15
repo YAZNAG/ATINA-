@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useApi } from '../../hooks/useApi';
 import { PageShell, ErrorCard } from '../../components/ui/PageShell';
 import { RefreshCw, Search, Plus } from 'lucide-react';
@@ -74,9 +74,10 @@ function StockTable({ endpoint, cols }) {
   );
 }
 
-export default function StockPage() {
-  const [tab, setTab] = useState('stock');
-  const section = TABS.find(t => t.key === tab);
+export default function StockPage({ defaultTab = 'stock' }) {
+  const [tab, setTab] = useState(defaultTab);
+  useEffect(() => { setTab(defaultTab); }, [defaultTab]);
+  const section = TABS.find(t => t.key === tab) ?? TABS[2];
 
   return (
     <PageShell

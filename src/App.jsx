@@ -15,7 +15,11 @@ import AdminPage from './pages/admin/AdminPage';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
-  if (loading) return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}><div className="spinner" /></div>;
+  if (loading) return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
+      <div className="spinner" />
+    </div>
+  );
   if (!user) return <Navigate to="/login" replace />;
   return children;
 }
@@ -30,16 +34,62 @@ export default function App() {
         </ProtectedRoute>
       }>
         <Route index element={<Navigate to="/dashboard" replace />} />
+
+        {/* Reporting */}
         <Route path="dashboard" element={<DashboardPage />} />
+        <Route path="stock-distribution" element={<DashboardPage tab="stock" />} />
+
+        {/* Commandes & Livraison */}
         <Route path="commandes" element={<CommandesPage />} />
         <Route path="creneaux" element={<CreneauxPage />} />
+        <Route path="livraisons" element={<CreneauxPage defaultTab="livraisons" />} />
+
+        {/* Préparation */}
         <Route path="picking" element={<PickingPage />} />
-        <Route path="catalogue" element={<CataloguePage />} />
-        <Route path="offres" element={<OffresPage />} />
-        <Route path="stock" element={<StockPage />} />
+
+        {/* Catalogue — chaque lien pointe sur la bonne vue */}
+        <Route path="catalogue">
+          <Route index element={<Navigate to="/catalogue/categories" replace />} />
+          <Route path="categories"     element={<CataloguePage defaultTab="categories" />} />
+          <Route path="familles"       element={<CataloguePage defaultTab="familles" />} />
+          <Route path="sous-categories" element={<CataloguePage defaultTab="familles" />} />
+          <Route path="produits"       element={<CataloguePage defaultTab="produits" />} />
+          <Route path="marques"        element={<CataloguePage defaultTab="marques" />} />
+          <Route path="conditionnements" element={<CataloguePage defaultTab="conditionnements" />} />
+          <Route path="unites"         element={<CataloguePage defaultTab="unites" />} />
+        </Route>
+
+        {/* Offres */}
+        <Route path="offres">
+          <Route index element={<Navigate to="/offres/flash-sales" replace />} />
+          <Route path="flash-sales" element={<OffresPage defaultTab="flash" />} />
+          <Route path="packs"       element={<OffresPage defaultTab="packs" />} />
+          <Route path="fidelite"    element={<OffresPage defaultTab="fidelite" />} />
+        </Route>
+
+        {/* Réseau & Stock */}
+        <Route path="reseau">
+          <Route index element={<Navigate to="/reseau/nodes" replace />} />
+          <Route path="geographie"  element={<StockPage defaultTab="geo" />} />
+          <Route path="nodes"       element={<StockPage defaultTab="nodes" />} />
+          <Route path="stock"       element={<StockPage defaultTab="stock" />} />
+          <Route path="regles-vente" element={<StockPage defaultTab="regles" />} />
+          <Route path="reappro"     element={<StockPage defaultTab="reappro" />} />
+        </Route>
+
+        {/* Clients & Support */}
         <Route path="clients" element={<ClientsPage />} />
         <Route path="support" element={<SupportPage />} />
-        <Route path="admin" element={<AdminPage />} />
+
+        {/* Admin */}
+        <Route path="admin">
+          <Route index element={<Navigate to="/admin/roles" replace />} />
+          <Route path="roles"   element={<AdminPage defaultTab="roles" />} />
+          <Route path="comptes" element={<AdminPage defaultTab="comptes" />} />
+          <Route path="config"  element={<AdminPage defaultTab="config" />} />
+          <Route path="audit"   element={<AdminPage defaultTab="audit" />} />
+        </Route>
+
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>

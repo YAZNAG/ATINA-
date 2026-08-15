@@ -317,16 +317,96 @@ function FamillesTab() {
    PAGE PRINCIPALE
 ══════════════════════════════════════════════ */
 const TABS = [
-  { key: 'categories', label: 'Catégories' },
-  { key: 'familles',   label: 'Familles & Sous-familles' },
+  { key: 'categories',      label: 'Catégories' },
+  { key: 'familles',        label: 'Familles & Sous-familles' },
+  { key: 'produits',        label: 'Produits (SKU)' },
+  { key: 'marques',         label: 'Marques' },
+  { key: 'conditionnements',label: 'Conditionnements' },
+  { key: 'unites',          label: 'Unités' },
 ];
 
-export default function CataloguePage() {
-  const [tab, setTab] = useState('categories');
+function SimpleSection({ endpoint, label: sectionLabel }) {
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setLoading(true);
+    api.get(`${endpoint}?page=${page}&limit=20${search ? `&search=${encodeURIComponent(search)}` : ''}`)
+      .then(r => { const d = r.data; setRows(d.data ?? (Array.isArray(d) ? d : [])); })
+      .catch(e => setError(e?.response?.data?.message ?? e.message))
+      .finally(() => setLoading(false));
+  }, [endpoint, page, search]);
+
+  const keys = rows.length > 0 ? Object.keys(rows[0]).filter(k => !['id','deleted_at','created_at','updated_at'].includes(k)).slice(0,6) : [];
+
+  return (
+    <div className="cat-card">
+      <div className="cat-toolbar">
+        <div className="cat-search">
+          <Search size={14} className="cat-search-icon" />
+          <input className="form-control" placeholder="Rechercher…" value={search}
+            onChange={e => { setSearch(e.target.value); setPage(1); }} />
+        </div>
+        <button className="btn btn-primary btn-sm"><Plus size={14} /> Ajouter</button>
+      </div>
+      {loading ? <div className="cat-center"><div className="spinner" /></div>
+      : error ? <ErrorCard message={error} />
+      : (
+        <div className="table-wrap">
+          <table>
+            <thead><tr>{keys.map(k => <th key={k}>{k}</th>)}</tr></thead>
+            <tbody>
+              {rows.length === 0
+                ? <tr><td colSpan={keys.length || 1} className="cat-empty">Aucun élément</td></tr>
+                : rows.map((row, i) => (
+                  <tr key={row.id ?? i}>
+                    {keys.map(k => <td key={k}>{String(row[k] ?? '—').slice(0, 60)}</td>)}
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div style={{ display:'flex', justifyContent:'flex-end', gap:8, marginTop:12 }}>
+        <button className="btn btn-secondary btn-sm" disabled={page===1} onClick={()=>setPage(p=>p-1)}>Préc.</button>
+        <span className="cat-page-label">Page {page}</span>
+        <button className="btn btn-secondary btn-sm" disabled={rows.length<20} onClick={()=>setPage(p=>p+1)}>Suiv.</button>
+      </div>
+    </div>
+  );
+}
+
+// produits/marques/conditionnements/unites → onglet spécifique dans la même page
+const TAB_MAP = {
+  categories: 'categories',
+  familles: 'familles',
+  'sous-categories': 'familles',
+  produits: 'produits',
+  marques: 'marques',
+  conditionnements: 'conditionnements',
+  unites: 'unites',
+};
+
+export default function CataloguePage({ defaultTab = 'categories' }) {
+  const resolved = TAB_MAP[defaultTab] ?? (TABS.find(t => t.key === defaultTab) ? defaultTab : 'categories');
+  const [tab, setTab] = useState(resolved);
+
+  // sync quand la route change (ex: clic sidebar)
+  useEffect(() => {
+    const r = TAB_MAP[defaultTab] ?? (TABS.find(t => t.key === defaultTab) ? defaultTab : 'categories');
+    setTab(r);
+  }, [defaultTab]);
+
   return (
     <PageShell title="Hiérarchie Produit" tabs={TABS} activeTab={tab} onTab={setTab}>
       {tab === 'categories' && <CategoriesTab />}
       {tab === 'familles'   && <FamillesTab />}
+      {!['categories','familles'].includes(tab) && (
+        <SimpleSection endpoint={`/catalog/${tab}`} label={tab} />
+      )}
     </PageShell>
   );
 }

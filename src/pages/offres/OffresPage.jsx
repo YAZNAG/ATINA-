@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useApi } from '../../hooks/useApi';
 import { PageShell, ErrorCard } from '../../components/ui/PageShell';
 import { Plus, RefreshCw } from 'lucide-react';
@@ -61,9 +61,10 @@ function OffresTable({ endpoint }) {
   );
 }
 
-export default function OffresPage() {
-  const [tab, setTab] = useState('flash');
-  const section = TABS.find(t => t.key === tab);
+export default function OffresPage({ defaultTab = 'flash' }) {
+  const [tab, setTab] = useState(defaultTab);
+  useEffect(() => { setTab(defaultTab); }, [defaultTab]);
+  const section = TABS.find(t => t.key === tab) ?? TABS[0];
 
   return (
     <PageShell
