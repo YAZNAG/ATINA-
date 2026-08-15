@@ -7,6 +7,7 @@ import CommandesPage from './pages/commandes/CommandesPage';
 import CreneauxPage from './pages/creneaux/CreneauxPage';
 import PickingPage from './pages/picking/PickingPage';
 import CataloguePage from './pages/catalogue/CataloguePage';
+import ProduitPage from './pages/masterdata/ProduitPage';
 import FamillePage from './pages/masterdata/FamillePage';
 import CategoriePage from './pages/masterdata/CategoriePage';
 import SousFamillePage from './pages/masterdata/SousFamillePage';
@@ -61,7 +62,7 @@ export default function App() {
           <Route path="marques"         element={<MarquePage />} />
           <Route path="unites"          element={<UnitePage />} />
           {/* vues catalogue enrichies */}
-          <Route path="produits"        element={<CataloguePage defaultTab="produits" />} />
+          <Route path="produits"        element={<ProduitPage />} />
           <Route path="conditionnements" element={<CataloguePage defaultTab="conditionnements" />} />
           <Route path="hierarchie"      element={<CataloguePage defaultTab="categories" />} />
         </Route>
