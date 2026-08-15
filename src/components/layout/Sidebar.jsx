@@ -32,15 +32,14 @@ const NAV = [
     ],
   },
   {
-    group: 'Catalogue Produit',
+    group: 'Master Data Produit',
     items: [
-      { to: '/catalogue/familles', icon: BookOpen, label: 'Familles' },
-      { to: '/catalogue/categories', icon: BookOpen, label: 'Catégories' },
-      { to: '/catalogue/sous-categories', icon: BookOpen, label: 'Sous-catégories' },
-      { to: '/catalogue/produits', icon: Tag, label: 'Produits (SKU)' },
-      { to: '/catalogue/marques', icon: Tag, label: 'Marques' },
-      { to: '/catalogue/conditionnements', icon: Tag, label: 'Conditionnements' },
-      { to: '/catalogue/unites', icon: Tag, label: 'Unités' },
+      { to: '/catalogue/familles',      icon: BookOpen, label: 'Familles' },
+      { to: '/catalogue/sous-familles', icon: BookOpen, label: 'Sous-familles' },
+      { to: '/catalogue/categories',    icon: BookOpen, label: 'Catégories' },
+      { to: '/catalogue/marques',       icon: Tag,      label: 'Marques' },
+      { to: '/catalogue/unites',        icon: Tag,      label: 'Unités' },
+      { to: '/catalogue/produits',      icon: Tag,      label: 'Produits (SKU)' },
     ],
   },
   {

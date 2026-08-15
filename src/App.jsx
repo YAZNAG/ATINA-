@@ -7,6 +7,11 @@ import CommandesPage from './pages/commandes/CommandesPage';
 import CreneauxPage from './pages/creneaux/CreneauxPage';
 import PickingPage from './pages/picking/PickingPage';
 import CataloguePage from './pages/catalogue/CataloguePage';
+import FamillePage from './pages/masterdata/FamillePage';
+import CategoriePage from './pages/masterdata/CategoriePage';
+import SousFamillePage from './pages/masterdata/SousFamillePage';
+import MarquePage from './pages/masterdata/MarquePage';
+import UnitePage from './pages/masterdata/UnitePage';
 import OffresPage from './pages/offres/OffresPage';
 import StockPage from './pages/stock/StockPage';
 import ClientsPage from './pages/clients/ClientsPage';
@@ -47,16 +52,18 @@ export default function App() {
         {/* Préparation */}
         <Route path="picking" element={<PickingPage />} />
 
-        {/* Catalogue — chaque lien pointe sur la bonne vue */}
+        {/* Master Data — pages séparées avec CRUD complet */}
         <Route path="catalogue">
-          <Route index element={<Navigate to="/catalogue/categories" replace />} />
-          <Route path="categories"     element={<CataloguePage defaultTab="categories" />} />
-          <Route path="familles"       element={<CataloguePage defaultTab="familles" />} />
-          <Route path="sous-categories" element={<CataloguePage defaultTab="familles" />} />
-          <Route path="produits"       element={<CataloguePage defaultTab="produits" />} />
-          <Route path="marques"        element={<CataloguePage defaultTab="marques" />} />
+          <Route index element={<Navigate to="/catalogue/familles" replace />} />
+          <Route path="familles"        element={<FamillePage />} />
+          <Route path="sous-familles"   element={<SousFamillePage />} />
+          <Route path="categories"      element={<CategoriePage />} />
+          <Route path="marques"         element={<MarquePage />} />
+          <Route path="unites"          element={<UnitePage />} />
+          {/* vues catalogue enrichies */}
+          <Route path="produits"        element={<CataloguePage defaultTab="produits" />} />
           <Route path="conditionnements" element={<CataloguePage defaultTab="conditionnements" />} />
-          <Route path="unites"         element={<CataloguePage defaultTab="unites" />} />
+          <Route path="hierarchie"      element={<CataloguePage defaultTab="categories" />} />
         </Route>
 
         {/* Offres */}
