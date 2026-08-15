@@ -53,18 +53,17 @@ export default function App() {
         {/* Préparation */}
         <Route path="picking" element={<PickingPage />} />
 
-        {/* Master Data — pages séparées avec CRUD complet */}
+        {/* Master Data Produit */}
         <Route path="catalogue">
-          <Route index element={<Navigate to="/catalogue/familles" replace />} />
-          <Route path="familles"        element={<FamillePage />} />
-          <Route path="sous-familles"   element={<SousFamillePage />} />
-          <Route path="categories"      element={<CategoriePage />} />
-          <Route path="marques"         element={<MarquePage />} />
-          <Route path="unites"          element={<UnitePage />} />
-          {/* vues catalogue enrichies */}
-          <Route path="produits"        element={<ProduitPage />} />
-          <Route path="conditionnements" element={<CataloguePage defaultTab="conditionnements" />} />
-          <Route path="hierarchie"      element={<CataloguePage defaultTab="categories" />} />
+          <Route index element={<Navigate to="/catalogue/produits" replace />} />
+          <Route path="produits"      element={<ProduitPage />} />
+          <Route path="marques"       element={<MarquePage />} />
+          <Route path="categories"    element={<CategoriePage />} />
+          <Route path="hierarchie"    element={<CataloguePage defaultTab="familles" />} />
+          <Route path="unites"        element={<UnitePage />} />
+          {/* routes conservées (accès direct possible, hors sidebar) */}
+          <Route path="familles"      element={<FamillePage />} />
+          <Route path="sous-familles" element={<SousFamillePage />} />
         </Route>
 
         {/* Offres */}

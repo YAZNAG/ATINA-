@@ -1,412 +1,376 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../../api/client';
 import { PageShell, ErrorCard } from '../../components/ui/PageShell';
-import { Plus, Search, RefreshCw, Pencil, Trash2 } from 'lucide-react';
+import Modal from '../../components/ui/Modal';
+import { Plus, Search, RefreshCw, Pencil, Trash2, ChevronRight } from 'lucide-react';
 import './CataloguePage.css';
+import '../masterdata/MasterData.css';
+import '../../components/ui/Modal.css';
 
 /* ─── helpers ─── */
-const label = (item) => item?.name_fr || item?.name || '—';
-const statusBadge = (s) =>
+const statusBadge = s =>
   s === 'active' ? <span className="badge badge-success">Actif</span>
-  : s === 'inactive' ? <span className="badge badge-gray">Inactif</span>
-  : <span className="badge badge-gray">{s}</span>;
+  : <span className="badge badge-gray">{s ?? 'Inactif'}</span>;
 
-/* ══════════════════════════════════════════════
-   TAB 1 — CATÉGORIES (liste plate)
-══════════════════════════════════════════════ */
-function CategoriesTab() {
-  const [rows, setRows] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+/* ─── Famille Form ─── */
+const EMPTY_FAM = { name_fr: '', name_ar: '', code: '', status: 'active', sort_order: '', description_fr: '', description_ar: '' };
+
+function FamilleForm({ initial, onSave, onCancel }) {
+  const [form, setForm] = useState(initial ?? { ...EMPTY_FAM });
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    api.get(`/catalog/categories?page=${page}&limit=20${search ? `&search=${encodeURIComponent(search)}` : ''}`)
-      .then(r => {
-        const d = r.data;
-        setRows(d.data ?? d.categories ?? (Array.isArray(d) ? d : []));
-        setTotal(d.total ?? d.pagination?.total ?? 0);
-      })
-      .catch(e => setError(e?.response?.data?.message ?? e.message))
-      .finally(() => setLoading(false));
-  }, [page, search]);
-
-  useEffect(() => { load(); }, [load]);
+  const submit = async e => {
+    e.preventDefault(); setSaving(true); setError(null);
+    try {
+      const fd = new FormData();
+      Object.entries(form).forEach(([k, v]) => { if (v !== '') fd.append(k, v); });
+      if (initial?.id) await api.put(`/catalog/families/${initial.id}`, fd);
+      else await api.post('/catalog/families', fd);
+      onSave();
+    } catch (err) { setError(err?.response?.data?.message ?? 'Erreur serveur'); }
+    finally { setSaving(false); }
+  };
 
   return (
-    <div className="cat-card">
-      {/* toolbar */}
-      <div className="cat-toolbar">
-        <div className="cat-search">
-          <Search size={14} className="cat-search-icon" />
-          <input
-            className="form-control"
-            placeholder="Rechercher une catégorie…"
-            value={search}
-            onChange={e => { setSearch(e.target.value); setPage(1); }}
-          />
+    <form onSubmit={submit}>
+      {error && <div className="mf-error">{error}</div>}
+      <div className="mf-grid">
+        <div className="mf-field">
+          <label className="mf-label">Nom français <span>*</span></label>
+          <input className="form-control" value={form.name_fr} onChange={e => set('name_fr', e.target.value)} required placeholder="ex : Épicerie" />
         </div>
-        <div className="flex gap-2">
-          <button className="btn btn-secondary btn-sm" onClick={load}><RefreshCw size={14} /></button>
-          <button className="btn btn-primary btn-sm"><Plus size={14} /> Ajouter</button>
+        <div className="mf-field mf-ar">
+          <label className="mf-label">Nom arabe <span>*</span></label>
+          <input className="form-control" value={form.name_ar} onChange={e => set('name_ar', e.target.value)} required placeholder="مثال: بقالة" />
+        </div>
+        <div className="mf-field">
+          <label className="mf-label">Code <span>*</span></label>
+          <input className="form-control" value={form.code} onChange={e => set('code', e.target.value.toUpperCase())} required placeholder="FAM001" />
+        </div>
+        <div className="mf-field">
+          <label className="mf-label">Statut</label>
+          <select className="form-control form-select" value={form.status} onChange={e => set('status', e.target.value)}>
+            <option value="active">Actif</option>
+            <option value="inactive">Inactif</option>
+          </select>
+        </div>
+        <div className="mf-field">
+          <label className="mf-label">Ordre d'affichage</label>
+          <input className="form-control" type="number" min="0" value={form.sort_order} onChange={e => set('sort_order', e.target.value)} placeholder="0" />
         </div>
       </div>
-
-      {loading
-        ? <div className="cat-center"><div className="spinner" /></div>
-        : error
-          ? <ErrorCard message={error} />
-          : (
-          <>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Nom FR</th>
-                    <th>Nom AR</th>
-                    <th>Code</th>
-                    <th>Famille</th>
-                    <th>Statut</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.length === 0
-                    ? <tr><td colSpan={6} className="cat-empty">Aucune catégorie</td></tr>
-                    : rows.map(row => (
-                      <tr key={row.id}>
-                        <td style={{ fontWeight: 600 }}>{row.name_fr || '—'}</td>
-                        <td className="cat-ar">{row.name_ar || '—'}</td>
-                        <td><code className="cat-code">{row.code || '—'}</code></td>
-                        <td>{row.family?.name_fr || '—'}</td>
-                        <td>{statusBadge(row.status)}</td>
-                        <td>
-                          <div className="flex gap-1">
-                            <button className="btn btn-secondary btn-sm"><Pencil size={12} /></button>
-                            <button className="btn btn-danger btn-sm"><Trash2 size={12} /></button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="cat-pagination">
-              <span>{total} catégorie(s)</span>
-              <div className="flex gap-2">
-                <button className="btn btn-secondary btn-sm" disabled={page === 1} onClick={() => setPage(p => p - 1)}>Préc.</button>
-                <span className="cat-page-label">Page {page}</span>
-                <button className="btn btn-secondary btn-sm" disabled={rows.length < 20} onClick={() => setPage(p => p + 1)}>Suiv.</button>
-              </div>
-            </div>
-          </>
-        )}
-    </div>
+      <div className="mf-footer">
+        <button type="button" className="btn btn-secondary" onClick={onCancel}>Annuler</button>
+        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Enregistrement…' : initial?.id ? 'Mettre à jour' : 'Créer la famille'}</button>
+      </div>
+    </form>
   );
 }
 
-/* ══════════════════════════════════════════════
-   TAB 2 — FAMILLES & SOUS-FAMILLES (split)
-══════════════════════════════════════════════ */
-function FamilleCard({ famille, selected, onClick }) {
+/* ─── Sous-famille Form ─── */
+const EMPTY_SF = { name_fr: '', name_ar: '', code: '', status: 'active', sort_order: '', description_fr: '', description_ar: '' };
+
+function SousFamilleForm({ initial, familleId, familleName, onSave, onCancel }) {
+  const [form, setForm] = useState(initial ?? { ...EMPTY_SF });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  const submit = async e => {
+    e.preventDefault(); setSaving(true); setError(null);
+    try {
+      const payload = { ...form, family_id: familleId };
+      if (form.sort_order !== '') payload.sort_order = Number(form.sort_order);
+      if (initial?.id) await api.put(`/catalog/sub-categories/${initial.id}`, payload);
+      else await api.post('/catalog/sub-categories', payload);
+      onSave();
+    } catch (err) { setError(err?.response?.data?.message ?? 'Erreur serveur'); }
+    finally { setSaving(false); }
+  };
+
   return (
-    <div
-      className={`famille-card${selected ? ' famille-card--selected' : ''}`}
-      onClick={onClick}
-    >
-      <div className="famille-card__actions">
-        <button
-          className="famille-card__btn"
-          onClick={e => { e.stopPropagation(); }}
-          title="Modifier"
-        >
-          <Pencil size={13} />
-        </button>
-        <button
-          className="famille-card__btn famille-card__btn--danger"
-          onClick={e => { e.stopPropagation(); }}
-          title="Supprimer"
-        >
-          <Trash2 size={13} />
-        </button>
+    <form onSubmit={submit}>
+      {error && <div className="mf-error">{error}</div>}
+      {familleName && (
+        <div style={{ marginBottom: 12, padding: '8px 12px', background: 'var(--bg)', borderRadius: 6, fontSize: 13, color: 'var(--text-muted)' }}>
+          Famille parente : <strong style={{ color: 'var(--text)' }}>{familleName}</strong>
+        </div>
+      )}
+      <div className="mf-grid">
+        <div className="mf-field">
+          <label className="mf-label">Nom français <span>*</span></label>
+          <input className="form-control" value={form.name_fr} onChange={e => set('name_fr', e.target.value)} required placeholder="ex : Huiles alimentaires" />
+        </div>
+        <div className="mf-field mf-ar">
+          <label className="mf-label">Nom arabe <span>*</span></label>
+          <input className="form-control" value={form.name_ar} onChange={e => set('name_ar', e.target.value)} required placeholder="مثال: زيوت غذائية" />
+        </div>
+        <div className="mf-field">
+          <label className="mf-label">Code <span>*</span></label>
+          <input className="form-control" value={form.code} onChange={e => set('code', e.target.value.toUpperCase())} required placeholder="SUB001" />
+        </div>
+        <div className="mf-field">
+          <label className="mf-label">Statut</label>
+          <select className="form-control form-select" value={form.status} onChange={e => set('status', e.target.value)}>
+            <option value="active">Actif</option>
+            <option value="inactive">Inactif</option>
+          </select>
+        </div>
+        <div className="mf-field">
+          <label className="mf-label">Ordre d'affichage</label>
+          <input className="form-control" type="number" min="0" value={form.sort_order} onChange={e => set('sort_order', e.target.value)} placeholder="0" />
+        </div>
       </div>
-      <div className="famille-card__name">{label(famille)}</div>
-      {famille.name_ar && <div className="famille-card__name-ar">{famille.name_ar}</div>}
-      <div className="famille-card__code">{famille.code || '—'}</div>
-    </div>
+      <div className="mf-footer">
+        <button type="button" className="btn btn-secondary" onClick={onCancel}>Annuler</button>
+        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Enregistrement…' : initial?.id ? 'Mettre à jour' : 'Créer la sous-famille'}</button>
+      </div>
+    </form>
   );
 }
 
-function SousFamilleCard({ sf }) {
+/* ─── Delete confirm ─── */
+function DelConfirm({ label, onConfirm, onCancel, loading }) {
   return (
-    <div className="sf-card">
-      <div className="sf-card__header">
-        <div>
-          <div className="sf-card__name">{sf.name_fr || '—'}</div>
-          {sf.name_ar && <div className="sf-card__name-ar">{sf.name_ar}</div>}
-        </div>
-        <code className="cat-code">{sf.code || '—'}</code>
-      </div>
-      <div className="sf-card__footer">
-        <span className="sf-card__sku">{sf._count?.articles ?? sf.sku_count ?? 0} SKU liés</span>
-        {statusBadge(sf.status)}
+    <div className="del-confirm">
+      <p>Supprimer <strong>{label}</strong> ?<br />
+        <small style={{ color: 'var(--text-muted)' }}>Cette action est bloquée si des SKU y sont rattachés.</small>
+      </p>
+      <div className="mf-footer">
+        <button className="btn btn-secondary" onClick={onCancel}>Annuler</button>
+        <button className="btn btn-danger" onClick={onConfirm} disabled={loading}>{loading ? 'Suppression…' : 'Supprimer'}</button>
       </div>
     </div>
   );
 }
 
-function FamillesTab() {
-  /* ─ familles ─ */
+/* ─── Main Page ─── */
+export default function CataloguePage() {
+  /* familles */
   const [familles, setFamilles] = useState([]);
-  const [famTotal, setFamTotal] = useState(0);
   const [famLoading, setFamLoading] = useState(true);
   const [famError, setFamError] = useState(null);
   const [famSearch, setFamSearch] = useState('');
-  const [famPage, setFamPage] = useState(1);
-  const [selected, setSelected] = useState(null); // famille selectionnée
+  const [selected, setSelected] = useState(null);
 
-  /* ─ sous-familles ─ */
+  /* sous-familles */
   const [sfs, setSfs] = useState([]);
   const [sfTotal, setSfTotal] = useState(0);
   const [sfLoading, setSfLoading] = useState(false);
   const [sfError, setSfError] = useState(null);
   const [sfSearch, setSfSearch] = useState('');
-  const [sfPage, setSfPage] = useState(1);
 
-  /* charger les familles */
+  /* modals */
+  const [modal, setModal] = useState(null); // 'new-fam' | 'edit-fam' | 'del-fam' | 'new-sf' | 'edit-sf' | 'del-sf'
+  const [target, setTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  /* ─── loaders ─── */
   const loadFamilles = useCallback(() => {
-    setFamLoading(true);
-    setFamError(null);
-    api.get(`/catalog/families?page=${famPage}&limit=50${famSearch ? `&search=${encodeURIComponent(famSearch)}` : ''}`)
+    setFamLoading(true); setFamError(null);
+    api.get(`/catalog/families?limit=100${famSearch ? `&search=${encodeURIComponent(famSearch)}` : ''}`)
       .then(r => {
         const d = r.data;
-        const list = d.data ?? d.families ?? (Array.isArray(d) ? d : []);
+        const list = Array.isArray(d) ? d : (d?.data ?? d?.families ?? []);
         setFamilles(list);
-        setFamTotal(d.total ?? d.pagination?.total ?? list.length);
         if (!selected && list.length > 0) setSelected(list[0]);
       })
       .catch(e => setFamError(e?.response?.data?.message ?? e.message))
       .finally(() => setFamLoading(false));
-  }, [famPage, famSearch]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [famSearch]); // eslint-disable-line
 
-  useEffect(() => { loadFamilles(); }, [loadFamilles]);
-
-  /* charger les sous-familles quand la famille change */
   const loadSfs = useCallback(() => {
     if (!selected) { setSfs([]); return; }
-    setSfLoading(true);
-    setSfError(null);
-    api.get(`/catalog/sub-categories?family_id=${selected.id}&page=${sfPage}&limit=50${sfSearch ? `&search=${encodeURIComponent(sfSearch)}` : ''}`)
+    setSfLoading(true); setSfError(null);
+    api.get(`/catalog/sub-categories?family_id=${selected.id}&limit=100${sfSearch ? `&search=${encodeURIComponent(sfSearch)}` : ''}`)
       .then(r => {
         const d = r.data;
-        const list = d.data ?? d.sub_categories ?? (Array.isArray(d) ? d : []);
+        const list = Array.isArray(d) ? d : (d?.data ?? []);
         setSfs(list);
-        setSfTotal(d.total ?? d.pagination?.total ?? list.length);
+        setSfTotal(d?.pagination?.total ?? list.length);
       })
       .catch(e => setSfError(e?.response?.data?.message ?? e.message))
       .finally(() => setSfLoading(false));
-  }, [selected, sfPage, sfSearch]);
+  }, [selected, sfSearch]);
 
+  useEffect(() => { loadFamilles(); }, [loadFamilles]);
   useEffect(() => { loadSfs(); }, [loadSfs]);
 
+  const close = () => { setModal(null); setTarget(null); };
+
+  const savedFam = () => { close(); loadFamilles(); };
+  const savedSf = () => { close(); loadSfs(); };
+
+  const doDeleteFam = async () => {
+    setDeleting(true);
+    try {
+      await api.delete(`/catalog/families/${target.id}`);
+      if (selected?.id === target.id) setSelected(null);
+      close(); loadFamilles();
+    } catch (e) { alert(e?.response?.data?.message ?? 'Erreur'); }
+    finally { setDeleting(false); }
+  };
+
+  const doDeleteSf = async () => {
+    setDeleting(true);
+    try { await api.delete(`/catalog/sub-categories/${target.id}`); close(); loadSfs(); }
+    catch (e) { alert(e?.response?.data?.message ?? 'Erreur'); }
+    finally { setDeleting(false); }
+  };
+
+  const filteredFamilles = familles.filter(f =>
+    !famSearch || f.name_fr?.toLowerCase().includes(famSearch.toLowerCase()) || f.code?.toLowerCase().includes(famSearch.toLowerCase())
+  );
+
   return (
-    <div className="split-layout">
-      {/* ── panneau gauche : Familles ── */}
-      <div className="split-left">
-        <div className="split-left__header">
-          <span className="split-left__title">Familles</span>
-          <button className="btn btn-primary btn-sm" style={{ minWidth: 90 }}>
-            <Plus size={13} /> Ajouter
-          </button>
-        </div>
-
-        <div className="cat-search" style={{ marginBottom: 12 }}>
-          <Search size={14} className="cat-search-icon" />
-          <input
-            className="form-control"
-            placeholder="Rechercher…"
-            value={famSearch}
-            onChange={e => { setFamSearch(e.target.value); setFamPage(1); }}
-          />
-        </div>
-
-        {famLoading
-          ? <div className="cat-center"><div className="spinner" /></div>
-          : famError
-            ? <ErrorCard message={famError} />
-            : familles.length === 0
-              ? <div className="cat-empty">Aucune famille</div>
-              : familles.map(f => (
-                <FamilleCard
-                  key={f.id}
-                  famille={f}
-                  selected={selected?.id === f.id}
-                  onClick={() => { setSelected(f); setSfPage(1); setSfSearch(''); }}
-                />
-              ))}
-
-        {famTotal > 50 && (
-          <div className="flex gap-2" style={{ marginTop: 8, justifyContent: 'center' }}>
-            <button className="btn btn-secondary btn-sm" disabled={famPage === 1} onClick={() => setFamPage(p => p - 1)}>Préc.</button>
-            <button className="btn btn-secondary btn-sm" disabled={familles.length < 50} onClick={() => setFamPage(p => p + 1)}>Suiv.</button>
+    <PageShell
+      title="Familles & Sous-familles"
+      tabs={[{ key: 'hier', label: 'Hiérarchie Produit' }]}
+      activeTab="hier" onTab={() => {}}
+      actions={
+        <button className="btn btn-primary btn-sm" onClick={() => setModal('new-fam')}>
+          <Plus size={14} /> Nouvelle famille
+        </button>
+      }
+    >
+      <div className="split-layout">
+        {/* ── Panneau gauche : Familles ── */}
+        <div className="split-left">
+          <div className="split-left__header">
+            <span className="split-left__title">Familles <span style={{ color: 'var(--text-muted)', fontSize: 12, fontWeight: 400 }}>({familles.length})</span></span>
           </div>
-        )}
-      </div>
 
-      {/* ── panneau droit : Sous-familles ── */}
-      <div className="split-right">
-        <div className="split-right__header">
-          <div>
-            <span className="split-right__title">Sous-familles</span>
+          <div className="cat-search" style={{ marginBottom: 10 }}>
+            <Search size={14} className="cat-search-icon" />
+            <input
+              className="form-control"
+              placeholder="Rechercher…"
+              value={famSearch}
+              onChange={e => setFamSearch(e.target.value)}
+            />
+            <button className="btn btn-secondary btn-sm" style={{ marginLeft: 4 }} onClick={loadFamilles}><RefreshCw size={12} /></button>
+          </div>
+
+          {famLoading
+            ? <div className="cat-center"><div className="spinner" /></div>
+            : famError
+              ? <ErrorCard message={famError} />
+              : filteredFamilles.length === 0
+                ? <div className="cat-empty" style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)' }}>Aucune famille</div>
+                : filteredFamilles.map(f => (
+                  <div
+                    key={f.id}
+                    className={`famille-card${selected?.id === f.id ? ' famille-card--selected' : ''}`}
+                    onClick={() => setSelected(f)}
+                  >
+                    <div className="famille-card__actions">
+                      <button className="famille-card__btn" onClick={e => { e.stopPropagation(); setTarget(f); setModal('edit-fam'); }} title="Modifier">
+                        <Pencil size={13} />
+                      </button>
+                      <button className="famille-card__btn famille-card__btn--danger" onClick={e => { e.stopPropagation(); setTarget(f); setModal('del-fam'); }} title="Supprimer">
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                    <div className="famille-card__name">{f.name_fr || '—'}</div>
+                    {f.name_ar && <div className="famille-card__name-ar">{f.name_ar}</div>}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                      <code className="famille-card__code">{f.code || '—'}</code>
+                      {selected?.id === f.id && <ChevronRight size={12} style={{ color: 'var(--primary)', marginLeft: 'auto' }} />}
+                    </div>
+                    {statusBadge(f.status)}
+                  </div>
+                ))
+          }
+        </div>
+
+        {/* ── Panneau droit : Sous-familles ── */}
+        <div className="split-right">
+          <div className="split-right__header">
+            <div>
+              <span className="split-left__title">
+                {selected ? <>Sous-familles de <em>{selected.name_fr}</em></> : 'Sous-familles'}
+              </span>
+              {sfTotal > 0 && <span style={{ color: 'var(--text-muted)', fontSize: 12, marginLeft: 6 }}>({sfTotal})</span>}
+            </div>
             {selected && (
-              <span className="split-right__context"> dans {label(selected)}</span>
+              <button className="btn btn-primary btn-sm" onClick={() => setModal('new-sf')}>
+                <Plus size={13} /> Nouvelle sous-famille
+              </button>
             )}
           </div>
-          <button
-            className="btn btn-primary btn-sm"
-            disabled={!selected}
-            style={{ minWidth: 160 }}
-          >
-            <Plus size={13} /> Ajouter sous-famille
-          </button>
-        </div>
 
-        <div className="cat-search" style={{ marginBottom: 12 }}>
-          <Search size={14} className="cat-search-icon" />
-          <input
-            className="form-control"
-            placeholder="Rechercher une sous-famille…"
-            value={sfSearch}
-            onChange={e => { setSfSearch(e.target.value); setSfPage(1); }}
-            disabled={!selected}
-          />
-        </div>
+          {selected && (
+            <div className="cat-search" style={{ marginBottom: 10 }}>
+              <Search size={14} className="cat-search-icon" />
+              <input
+                className="form-control"
+                placeholder="Rechercher une sous-famille…"
+                value={sfSearch}
+                onChange={e => setSfSearch(e.target.value)}
+              />
+            </div>
+          )}
 
-        {!selected
-          ? <div className="cat-empty">Sélectionner une famille</div>
-          : sfLoading
-            ? <div className="cat-center"><div className="spinner" /></div>
-            : sfError
-              ? <ErrorCard message={sfError} />
-              : sfs.length === 0
-                ? <div className="cat-empty">Aucune sous-famille pour {label(selected)}</div>
-                : (
-                  <>
+          {!selected
+            ? <div className="cat-empty" style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>← Sélectionnez une famille</div>
+            : sfLoading
+              ? <div className="cat-center"><div className="spinner" /></div>
+              : sfError
+                ? <ErrorCard message={sfError} />
+                : sfs.length === 0
+                  ? <div className="cat-empty" style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)' }}>Aucune sous-famille pour cette famille</div>
+                  : (
                     <div className="sf-grid">
-                      {sfs.map(sf => <SousFamilleCard key={sf.id} sf={sf} />)}
+                      {sfs.map(sf => (
+                        <div key={sf.id} className="sf-card">
+                          <div className="sf-card__header">
+                            <div>
+                              <div className="sf-card__name">{sf.name_fr || '—'}</div>
+                              {sf.name_ar && <div className="sf-card__name-ar">{sf.name_ar}</div>}
+                            </div>
+                            <div style={{ display: 'flex', gap: 4, alignItems: 'flex-start' }}>
+                              <code className="cat-code">{sf.code || '—'}</code>
+                            </div>
+                          </div>
+                          <div className="sf-card__footer">
+                            <span className="sf-card__sku">{sf._count?.skus ?? sf._count?.articles ?? sf.sku_count ?? 0} SKU</span>
+                            {statusBadge(sf.status)}
+                            <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
+                              <button className="btn btn-secondary btn-sm" onClick={() => { setTarget(sf); setModal('edit-sf'); }}><Pencil size={12} /></button>
+                              <button className="btn btn-danger btn-sm" onClick={() => { setTarget(sf); setModal('del-sf'); }}><Trash2 size={12} /></button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                    {sfTotal > 50 && (
-                      <div className="flex gap-2" style={{ marginTop: 12, justifyContent: 'center' }}>
-                        <button className="btn btn-secondary btn-sm" disabled={sfPage === 1} onClick={() => setSfPage(p => p - 1)}>Préc.</button>
-                        <span className="cat-page-label">{sfTotal} sous-famille(s)</span>
-                        <button className="btn btn-secondary btn-sm" disabled={sfs.length < 50} onClick={() => setSfPage(p => p + 1)}>Suiv.</button>
-                      </div>
-                    )}
-                  </>
-                )}
-      </div>
-    </div>
-  );
-}
-
-/* ══════════════════════════════════════════════
-   PAGE PRINCIPALE
-══════════════════════════════════════════════ */
-const TABS = [
-  { key: 'categories',      label: 'Catégories' },
-  { key: 'familles',        label: 'Familles & Sous-familles' },
-  { key: 'produits',        label: 'Produits (SKU)' },
-  { key: 'marques',         label: 'Marques' },
-  { key: 'conditionnements',label: 'Conditionnements' },
-  { key: 'unites',          label: 'Unités' },
-];
-
-function SimpleSection({ endpoint, label: sectionLabel }) {
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-
-  useEffect(() => {
-    setLoading(true);
-    api.get(`${endpoint}?page=${page}&limit=20${search ? `&search=${encodeURIComponent(search)}` : ''}`)
-      .then(r => { const d = r.data; setRows(d.data ?? (Array.isArray(d) ? d : [])); })
-      .catch(e => setError(e?.response?.data?.message ?? e.message))
-      .finally(() => setLoading(false));
-  }, [endpoint, page, search]);
-
-  const keys = rows.length > 0 ? Object.keys(rows[0]).filter(k => !['id','deleted_at','created_at','updated_at'].includes(k)).slice(0,6) : [];
-
-  return (
-    <div className="cat-card">
-      <div className="cat-toolbar">
-        <div className="cat-search">
-          <Search size={14} className="cat-search-icon" />
-          <input className="form-control" placeholder="Rechercher…" value={search}
-            onChange={e => { setSearch(e.target.value); setPage(1); }} />
+                  )
+          }
         </div>
-        <button className="btn btn-primary btn-sm"><Plus size={14} /> Ajouter</button>
       </div>
-      {loading ? <div className="cat-center"><div className="spinner" /></div>
-      : error ? <ErrorCard message={error} />
-      : (
-        <div className="table-wrap">
-          <table>
-            <thead><tr>{keys.map(k => <th key={k}>{k}</th>)}</tr></thead>
-            <tbody>
-              {rows.length === 0
-                ? <tr><td colSpan={keys.length || 1} className="cat-empty">Aucun élément</td></tr>
-                : rows.map((row, i) => (
-                  <tr key={row.id ?? i}>
-                    {keys.map(k => <td key={k}>{String(row[k] ?? '—').slice(0, 60)}</td>)}
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <div style={{ display:'flex', justifyContent:'flex-end', gap:8, marginTop:12 }}>
-        <button className="btn btn-secondary btn-sm" disabled={page===1} onClick={()=>setPage(p=>p-1)}>Préc.</button>
-        <span className="cat-page-label">Page {page}</span>
-        <button className="btn btn-secondary btn-sm" disabled={rows.length<20} onClick={()=>setPage(p=>p+1)}>Suiv.</button>
-      </div>
-    </div>
-  );
-}
 
-// produits/marques/conditionnements/unites → onglet spécifique dans la même page
-const TAB_MAP = {
-  categories: 'categories',
-  familles: 'familles',
-  'sous-categories': 'familles',
-  produits: 'produits',
-  marques: 'marques',
-  conditionnements: 'conditionnements',
-  unites: 'unites',
-};
+      {/* ── Modals Famille ── */}
+      <Modal open={modal === 'new-fam'} title="Nouvelle famille" onClose={close}>
+        <FamilleForm onSave={savedFam} onCancel={close} />
+      </Modal>
+      <Modal open={modal === 'edit-fam'} title="Modifier la famille" onClose={close}>
+        {target && <FamilleForm initial={target} onSave={savedFam} onCancel={close} />}
+      </Modal>
+      <Modal open={modal === 'del-fam'} title="Supprimer la famille" onClose={close} width={440}>
+        {target && <DelConfirm label={target.name_fr} onConfirm={doDeleteFam} onCancel={close} loading={deleting} />}
+      </Modal>
 
-export default function CataloguePage({ defaultTab = 'categories' }) {
-  const resolved = TAB_MAP[defaultTab] ?? (TABS.find(t => t.key === defaultTab) ? defaultTab : 'categories');
-  const [tab, setTab] = useState(resolved);
-
-  // sync quand la route change (ex: clic sidebar)
-  useEffect(() => {
-    const r = TAB_MAP[defaultTab] ?? (TABS.find(t => t.key === defaultTab) ? defaultTab : 'categories');
-    setTab(r);
-  }, [defaultTab]);
-
-  return (
-    <PageShell title="Hiérarchie Produit" tabs={TABS} activeTab={tab} onTab={setTab}>
-      {tab === 'categories' && <CategoriesTab />}
-      {tab === 'familles'   && <FamillesTab />}
-      {!['categories','familles'].includes(tab) && (
-        <SimpleSection endpoint={`/catalog/${tab}`} label={tab} />
-      )}
+      {/* ── Modals Sous-famille ── */}
+      <Modal open={modal === 'new-sf'} title={`Nouvelle sous-famille — ${selected?.name_fr ?? ''}`} onClose={close}>
+        {selected && <SousFamilleForm familleId={selected.id} familleName={selected.name_fr} onSave={savedSf} onCancel={close} />}
+      </Modal>
+      <Modal open={modal === 'edit-sf'} title="Modifier la sous-famille" onClose={close}>
+        {target && selected && <SousFamilleForm initial={target} familleId={selected.id} familleName={selected.name_fr} onSave={savedSf} onCancel={close} />}
+      </Modal>
+      <Modal open={modal === 'del-sf'} title="Supprimer la sous-famille" onClose={close} width={440}>
+        {target && <DelConfirm label={target.name_fr} onConfirm={doDeleteSf} onCancel={close} loading={deleting} />}
+      </Modal>
     </PageShell>
   );
 }
