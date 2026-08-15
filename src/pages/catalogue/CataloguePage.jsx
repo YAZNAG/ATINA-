@@ -1,85 +1,332 @@
-import { useState } from 'react';
-import { useApi } from '../../hooks/useApi';
+import { useState, useEffect, useCallback } from 'react';
+import api from '../../api/client';
 import { PageShell, ErrorCard } from '../../components/ui/PageShell';
-import { Plus, RefreshCw, Search } from 'lucide-react';
+import { Plus, Search, RefreshCw, Pencil, Trash2 } from 'lucide-react';
+import './CataloguePage.css';
 
-const SECTIONS = {
-  familles:        { label: 'Familles',         endpoint: '/product-families',   cols: ['Nom', 'Code', 'Catégories'] },
-  categories:      { label: 'Catégories',        endpoint: '/categories',          cols: ['Nom', 'Famille', 'Sous-cat.'] },
-  sous_categories: { label: 'Sous-catégories',   endpoint: '/sub-categories',      cols: ['Nom', 'Catégorie'] },
-  sku:             { label: 'SKU',               endpoint: '/skus',               cols: ['Code', 'Nom', 'Marque', 'Prix', 'Stock', 'Statut'] },
-  marques:         { label: 'Marques',           endpoint: '/brands',             cols: ['Nom', 'SKU actifs'] },
-  conditionnements:{ label: 'Conditionnements',  endpoint: '/packagings',         cols: ['Libellé', 'Quantité'] },
-  unites:          { label: 'Unités',            endpoint: '/units',              cols: ['Nom', 'Abréviation'] },
-};
+/* ─── helpers ─── */
+const label = (item) => item?.name_fr || item?.name || '—';
+const statusBadge = (s) =>
+  s === 'active' ? <span className="badge badge-success">Actif</span>
+  : s === 'inactive' ? <span className="badge badge-gray">Inactif</span>
+  : <span className="badge badge-gray">{s}</span>;
 
-function SimpleTable({ endpoint, cols }) {
+/* ══════════════════════════════════════════════
+   TAB 1 — CATÉGORIES (liste plate)
+══════════════════════════════════════════════ */
+function CategoriesTab() {
+  const [rows, setRows] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const { data, loading, error, refetch } = useApi(`${endpoint}?page=${page}&limit=20${search ? `&search=${search}` : ''}`, [endpoint, page, search]);
 
-  const rows = data?.data ?? data ?? [];
+  const load = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    api.get(`/catalog/categories?page=${page}&limit=20${search ? `&search=${encodeURIComponent(search)}` : ''}`)
+      .then(r => {
+        const d = r.data;
+        setRows(d.data ?? d.categories ?? (Array.isArray(d) ? d : []));
+        setTotal(d.total ?? d.pagination?.total ?? 0);
+      })
+      .catch(e => setError(e?.response?.data?.message ?? e.message))
+      .finally(() => setLoading(false));
+  }, [page, search]);
 
-  const renderCell = (row, col) => {
-    const key = col.toLowerCase().replace(/[^a-z]/g, '_');
-    const aliases = [key, col.toLowerCase(), Object.keys(row).find(k => k.toLowerCase().includes(key.slice(0,4)))];
-    for (const a of aliases) if (row[a] !== undefined) return String(row[a] ?? '—');
-    return '—';
-  };
+  useEffect(() => { load(); }, [load]);
 
   return (
-    <div className="card">
-      <div style={{ display: 'flex', gap: 12, marginBottom: 16, justifyContent: 'space-between' }}>
-        <div style={{ position: 'relative', maxWidth: 280 }}>
-          <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-          <input className="form-control" placeholder="Rechercher…" style={{ paddingLeft: 32 }}
-            value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
+    <div className="cat-card">
+      {/* toolbar */}
+      <div className="cat-toolbar">
+        <div className="cat-search">
+          <Search size={14} className="cat-search-icon" />
+          <input
+            className="form-control"
+            placeholder="Rechercher une catégorie…"
+            value={search}
+            onChange={e => { setSearch(e.target.value); setPage(1); }}
+          />
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn btn-secondary btn-sm" onClick={refetch}><RefreshCw size={14} /></button>
+        <div className="flex gap-2">
+          <button className="btn btn-secondary btn-sm" onClick={load}><RefreshCw size={14} /></button>
           <button className="btn btn-primary btn-sm"><Plus size={14} /> Ajouter</button>
         </div>
       </div>
-      {loading ? <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><div className="spinner" /></div>
-      : error ? <ErrorCard message={error} />
-      : (
-        <div className="table-wrap">
-          <table>
-            <thead><tr>{cols.map(c => <th key={c}>{c}</th>)}</tr></thead>
-            <tbody>
-              {rows.length === 0
-                ? <tr><td colSpan={cols.length} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>Aucun élément</td></tr>
-                : rows.map((row, i) => (
-                  <tr key={row.id ?? i}>
-                    {cols.map(c => <td key={c}>{renderCell(row, c)}</td>)}
+
+      {loading
+        ? <div className="cat-center"><div className="spinner" /></div>
+        : error
+          ? <ErrorCard message={error} />
+          : (
+          <>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nom FR</th>
+                    <th>Nom AR</th>
+                    <th>Code</th>
+                    <th>Famille</th>
+                    <th>Statut</th>
+                    <th></th>
                   </tr>
-                ))}
-            </tbody>
-          </table>
+                </thead>
+                <tbody>
+                  {rows.length === 0
+                    ? <tr><td colSpan={6} className="cat-empty">Aucune catégorie</td></tr>
+                    : rows.map(row => (
+                      <tr key={row.id}>
+                        <td style={{ fontWeight: 600 }}>{row.name_fr || '—'}</td>
+                        <td className="cat-ar">{row.name_ar || '—'}</td>
+                        <td><code className="cat-code">{row.code || '—'}</code></td>
+                        <td>{row.family?.name_fr || '—'}</td>
+                        <td>{statusBadge(row.status)}</td>
+                        <td>
+                          <div className="flex gap-1">
+                            <button className="btn btn-secondary btn-sm"><Pencil size={12} /></button>
+                            <button className="btn btn-danger btn-sm"><Trash2 size={12} /></button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="cat-pagination">
+              <span>{total} catégorie(s)</span>
+              <div className="flex gap-2">
+                <button className="btn btn-secondary btn-sm" disabled={page === 1} onClick={() => setPage(p => p - 1)}>Préc.</button>
+                <span className="cat-page-label">Page {page}</span>
+                <button className="btn btn-secondary btn-sm" disabled={rows.length < 20} onClick={() => setPage(p => p + 1)}>Suiv.</button>
+              </div>
+            </div>
+          </>
+        )}
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════
+   TAB 2 — FAMILLES & SOUS-FAMILLES (split)
+══════════════════════════════════════════════ */
+function FamilleCard({ famille, selected, onClick }) {
+  return (
+    <div
+      className={`famille-card${selected ? ' famille-card--selected' : ''}`}
+      onClick={onClick}
+    >
+      <div className="famille-card__actions">
+        <button
+          className="famille-card__btn"
+          onClick={e => { e.stopPropagation(); }}
+          title="Modifier"
+        >
+          <Pencil size={13} />
+        </button>
+        <button
+          className="famille-card__btn famille-card__btn--danger"
+          onClick={e => { e.stopPropagation(); }}
+          title="Supprimer"
+        >
+          <Trash2 size={13} />
+        </button>
+      </div>
+      <div className="famille-card__name">{label(famille)}</div>
+      {famille.name_ar && <div className="famille-card__name-ar">{famille.name_ar}</div>}
+      <div className="famille-card__code">{famille.code || '—'}</div>
+    </div>
+  );
+}
+
+function SousFamilleCard({ sf }) {
+  return (
+    <div className="sf-card">
+      <div className="sf-card__header">
+        <div>
+          <div className="sf-card__name">{sf.name_fr || '—'}</div>
+          {sf.name_ar && <div className="sf-card__name-ar">{sf.name_ar}</div>}
         </div>
-      )}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
-        <button className="btn btn-secondary btn-sm" disabled={page === 1} onClick={() => setPage(p => p - 1)}>Préc.</button>
-        <span style={{ lineHeight: '30px', fontSize: 13 }}>Page {page}</span>
-        <button className="btn btn-secondary btn-sm" disabled={rows.length < 20} onClick={() => setPage(p => p + 1)}>Suiv.</button>
+        <code className="cat-code">{sf.code || '—'}</code>
+      </div>
+      <div className="sf-card__footer">
+        <span className="sf-card__sku">{sf._count?.articles ?? sf.sku_count ?? 0} SKU liés</span>
+        {statusBadge(sf.status)}
       </div>
     </div>
   );
 }
 
-export default function CataloguePage() {
-  const keys = Object.keys(SECTIONS);
-  const [tab, setTab] = useState(keys[0]);
-  const section = SECTIONS[tab];
+function FamillesTab() {
+  /* ─ familles ─ */
+  const [familles, setFamilles] = useState([]);
+  const [famTotal, setFamTotal] = useState(0);
+  const [famLoading, setFamLoading] = useState(true);
+  const [famError, setFamError] = useState(null);
+  const [famSearch, setFamSearch] = useState('');
+  const [famPage, setFamPage] = useState(1);
+  const [selected, setSelected] = useState(null); // famille selectionnée
+
+  /* ─ sous-familles ─ */
+  const [sfs, setSfs] = useState([]);
+  const [sfTotal, setSfTotal] = useState(0);
+  const [sfLoading, setSfLoading] = useState(false);
+  const [sfError, setSfError] = useState(null);
+  const [sfSearch, setSfSearch] = useState('');
+  const [sfPage, setSfPage] = useState(1);
+
+  /* charger les familles */
+  const loadFamilles = useCallback(() => {
+    setFamLoading(true);
+    setFamError(null);
+    api.get(`/catalog/families?page=${famPage}&limit=50${famSearch ? `&search=${encodeURIComponent(famSearch)}` : ''}`)
+      .then(r => {
+        const d = r.data;
+        const list = d.data ?? d.families ?? (Array.isArray(d) ? d : []);
+        setFamilles(list);
+        setFamTotal(d.total ?? d.pagination?.total ?? list.length);
+        if (!selected && list.length > 0) setSelected(list[0]);
+      })
+      .catch(e => setFamError(e?.response?.data?.message ?? e.message))
+      .finally(() => setFamLoading(false));
+  }, [famPage, famSearch]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { loadFamilles(); }, [loadFamilles]);
+
+  /* charger les sous-familles quand la famille change */
+  const loadSfs = useCallback(() => {
+    if (!selected) { setSfs([]); return; }
+    setSfLoading(true);
+    setSfError(null);
+    api.get(`/catalog/sub-categories?family_id=${selected.id}&page=${sfPage}&limit=50${sfSearch ? `&search=${encodeURIComponent(sfSearch)}` : ''}`)
+      .then(r => {
+        const d = r.data;
+        const list = d.data ?? d.sub_categories ?? (Array.isArray(d) ? d : []);
+        setSfs(list);
+        setSfTotal(d.total ?? d.pagination?.total ?? list.length);
+      })
+      .catch(e => setSfError(e?.response?.data?.message ?? e.message))
+      .finally(() => setSfLoading(false));
+  }, [selected, sfPage, sfSearch]);
+
+  useEffect(() => { loadSfs(); }, [loadSfs]);
 
   return (
-    <PageShell
-      title="Catalogue Produit"
-      tabs={keys.map(k => ({ key: k, label: SECTIONS[k].label }))}
-      activeTab={tab}
-      onTab={setTab}
-    >
-      <SimpleTable key={tab} endpoint={section.endpoint} cols={section.cols} />
+    <div className="split-layout">
+      {/* ── panneau gauche : Familles ── */}
+      <div className="split-left">
+        <div className="split-left__header">
+          <span className="split-left__title">Familles</span>
+          <button className="btn btn-primary btn-sm" style={{ minWidth: 90 }}>
+            <Plus size={13} /> Ajouter
+          </button>
+        </div>
+
+        <div className="cat-search" style={{ marginBottom: 12 }}>
+          <Search size={14} className="cat-search-icon" />
+          <input
+            className="form-control"
+            placeholder="Rechercher…"
+            value={famSearch}
+            onChange={e => { setFamSearch(e.target.value); setFamPage(1); }}
+          />
+        </div>
+
+        {famLoading
+          ? <div className="cat-center"><div className="spinner" /></div>
+          : famError
+            ? <ErrorCard message={famError} />
+            : familles.length === 0
+              ? <div className="cat-empty">Aucune famille</div>
+              : familles.map(f => (
+                <FamilleCard
+                  key={f.id}
+                  famille={f}
+                  selected={selected?.id === f.id}
+                  onClick={() => { setSelected(f); setSfPage(1); setSfSearch(''); }}
+                />
+              ))}
+
+        {famTotal > 50 && (
+          <div className="flex gap-2" style={{ marginTop: 8, justifyContent: 'center' }}>
+            <button className="btn btn-secondary btn-sm" disabled={famPage === 1} onClick={() => setFamPage(p => p - 1)}>Préc.</button>
+            <button className="btn btn-secondary btn-sm" disabled={familles.length < 50} onClick={() => setFamPage(p => p + 1)}>Suiv.</button>
+          </div>
+        )}
+      </div>
+
+      {/* ── panneau droit : Sous-familles ── */}
+      <div className="split-right">
+        <div className="split-right__header">
+          <div>
+            <span className="split-right__title">Sous-familles</span>
+            {selected && (
+              <span className="split-right__context"> dans {label(selected)}</span>
+            )}
+          </div>
+          <button
+            className="btn btn-primary btn-sm"
+            disabled={!selected}
+            style={{ minWidth: 160 }}
+          >
+            <Plus size={13} /> Ajouter sous-famille
+          </button>
+        </div>
+
+        <div className="cat-search" style={{ marginBottom: 12 }}>
+          <Search size={14} className="cat-search-icon" />
+          <input
+            className="form-control"
+            placeholder="Rechercher une sous-famille…"
+            value={sfSearch}
+            onChange={e => { setSfSearch(e.target.value); setSfPage(1); }}
+            disabled={!selected}
+          />
+        </div>
+
+        {!selected
+          ? <div className="cat-empty">Sélectionner une famille</div>
+          : sfLoading
+            ? <div className="cat-center"><div className="spinner" /></div>
+            : sfError
+              ? <ErrorCard message={sfError} />
+              : sfs.length === 0
+                ? <div className="cat-empty">Aucune sous-famille pour {label(selected)}</div>
+                : (
+                  <>
+                    <div className="sf-grid">
+                      {sfs.map(sf => <SousFamilleCard key={sf.id} sf={sf} />)}
+                    </div>
+                    {sfTotal > 50 && (
+                      <div className="flex gap-2" style={{ marginTop: 12, justifyContent: 'center' }}>
+                        <button className="btn btn-secondary btn-sm" disabled={sfPage === 1} onClick={() => setSfPage(p => p - 1)}>Préc.</button>
+                        <span className="cat-page-label">{sfTotal} sous-famille(s)</span>
+                        <button className="btn btn-secondary btn-sm" disabled={sfs.length < 50} onClick={() => setSfPage(p => p + 1)}>Suiv.</button>
+                      </div>
+                    )}
+                  </>
+                )}
+      </div>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════
+   PAGE PRINCIPALE
+══════════════════════════════════════════════ */
+const TABS = [
+  { key: 'categories', label: 'Catégories' },
+  { key: 'familles',   label: 'Familles & Sous-familles' },
+];
+
+export default function CataloguePage() {
+  const [tab, setTab] = useState('categories');
+  return (
+    <PageShell title="Hiérarchie Produit" tabs={TABS} activeTab={tab} onTab={setTab}>
+      {tab === 'categories' && <CategoriesTab />}
+      {tab === 'familles'   && <FamillesTab />}
     </PageShell>
   );
 }
